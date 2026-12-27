@@ -30,8 +30,50 @@ jobs:
         with:
           gradle-version: '8.7'
 
+      - name: Locate or Unzip Project
+        id: find_project
+        run: |
+          if [ -f "settings.gradle.kts" ] || [ -f "settings.gradle" ]; then
+            echo "project_dir=." >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          ZIP_FILE=$(find . -maxdepth 2 -name "*.zip" | head -n 1)
+          if [ -n "$ZIP_FILE" ]; then
+            rm -rf build_src
+            mkdir -p build_src
+            unzip -q -o "$ZIP_FILE" -d build_src
+            SEARCH_ROOT="build_src"
+          else
+            SEARCH_ROOT="."
+          fi
+
+          FOUND=$(find "$SEARCH_ROOT" -maxdepth 4 \( -name "settings.gradle.kts" -o -name "settings.gradle" \) | head -n 1)
+          if [ -z "$FOUND" ]; then
+            echo "No Android Gradle project found in repository."
+            ls -la
+            exit 1
+          fi
+
+          PROJECT_DIR=$(dirname "$FOUND")
+          echo "Detected project directory: $PROJECT_DIR"
+          echo "project_dir=$PROJECT_DIR" >> "$GITHUB_OUTPUT"
+
       - name: Build Release APK
+        working-directory: ${{ steps.find_project.outputs.project_dir }}
         run: gradle assembleRelease --no-daemon
+
+      - name: Collect APK
+        run: |
+          rm -rf release_out
+          mkdir -p release_out
+          APK=$(find "${{ steps.find_project.outputs.project_dir }}" -name "*release*.apk" | head -n 1)
+          if [ -z "$APK" ]; then
+            echo "No release APK found!"
+            exit 1
+          fi
+          cp "$APK" release_out/persian-citadel-release.apk
+          ls -lh release_out/
 
       - name: Publish APK to GitHub Releases
         uses: softprops/action-gh-release@v2
@@ -39,4 +81,4 @@ jobs:
           tag_name: v1.0.${{ github.run_number }}
           name: "دژ پارسی (Persian Citadel) v1.0.${{ github.run_number }}"
           body: "نسخه انتشار خودکار بازی دژ پارسی — ساخته احسان شمسی"
-          files: app/build/outputs/apk/release/app-release.apk
+          files: release_out/persian-citadel-release.apk
