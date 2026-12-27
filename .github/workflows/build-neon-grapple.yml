@@ -1,0 +1,66 @@
+name: Build Neon Grapple APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main, master ]
+    paths:
+      - 'neon-grapple-android-project.zip'
+      - '.github/workflows/build-neon-grapple.yml'
+
+permissions:
+  contents: write
+
+env:
+  ANDROID_HOME: /usr/local/lib/android/sdk
+  APK_NAME: NeonGrapple-v1.0.0.apk
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle 8.7
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Unzip project archive
+        run: |
+          rm -rf build_src
+          mkdir -p build_src
+          unzip -q neon-grapple-android-project.zip -d build_src
+
+      - name: Build Release APK
+        working-directory: build_src/NeonGrapple
+        run: |
+          gradle assembleRelease --no-daemon
+          cp app/build/outputs/apk/release/app-release.apk ../../${{ env.APK_NAME }}
+
+      - name: Upload APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: NeonGrapple-v1.0.0
+          path: ${{ env.APK_NAME }}
+          if-no-files-found: error
+
+      - name: Publish to GitHub Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.0-${{ github.run_number }}
+          name: Neon Grapple v1.0.0 (Build #${{ github.run_number }})
+          body: |
+            ساخت خودکار نسخه انتشار **قلاب نئون (Neon Grapple)**
+            توسعه‌دهنده: احسان شمسی
+          files: ${{ env.APK_NAME }}
+          draft: false
+          prerelease: false
